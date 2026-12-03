@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { loadInnovaCreds, fetchMotvFeed, findInnovaPrograms } from "./innovatv-motv.mjs";
+import { collectRevistaFeed, revistaCode } from "./revista-eletronica.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -538,7 +539,8 @@ function programToXmltv(channelId, prog, nextStartIso) {
     const p = (n) => String(n).padStart(2, "0");
     return `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())} +0000`;
   };
-  const stop = nextStartIso ? ` stop="${fmt(nextStartIso)}"` : "";
+  const end = prog.end_date || nextStartIso;
+  const stop = end ? ` stop="${fmt(end)}"` : "";
   const desc = prog.desc ? `<desc lang="pt">${escapeXml(prog.desc)}</desc>` : "";
   const rating = prog.rating
     ? `<rating><value>${escapeXml(prog.rating)}</value></rating>`
@@ -760,13 +762,36 @@ async function consolidate(slugByUrl) {
     }
   }
 
+  // Revista Eletrônica: catálogo público e grade coletados somente no servidor.
+  const revistaRaw = psql(`SELECT id, name, channel_number, COALESCE(logo_url,''), epg_channel_id
+    FROM public.channels WHERE is_active = true AND epg_type = 'revista_eletronica'
+    AND epg_channel_id IS NOT NULL AND epg_channel_id <> '' ORDER BY channel_number`).trim();
+  const revistaChannels = revistaRaw ? revistaRaw.split("\n").map((line) => {
+    const [id, name, number, logo_url, code] = line.split("\t");
+    return { id, name, channel_number: Number(number), logo_url, epg_channel_id: code.trim() };
+  }) : [];
+  const revistaPath = join(SOURCES_DIR, "revista-feed.json");
+  let revistaFeed;
+  try { revistaFeed = JSON.parse(await readFile(revistaPath, "utf8")); } catch { revistaFeed = {}; }
+  if (!CONSOLIDATE_ONLY) {
+    revistaFeed = await collectRevistaFeed({ cached: revistaFeed, selectedIds: revistaChannels.map((c) => c.epg_channel_id), force: FORCE, log });
+    await writeFile(revistaPath, JSON.stringify(revistaFeed), "utf8");
+    await writeFile(join(SOURCES_DIR, "revista-channels.json"), JSON.stringify({ generated: revistaFeed.generated, channels: revistaFeed.channels }), "utf8");
+  }
+  for (const ch of revistaChannels) {
+    const programs = (revistaFeed.byChannel?.[revistaCode(ch.epg_channel_id)] || []).filter((p) => Date.parse(p.end_date) > Date.now());
+    if (!programs.length) { log(`⚠ revista ${ch.epg_channel_id}: sem grade atual; verifique o acesso à fonte`); continue; }
+    byChannelStruct.set(ch.epg_channel_id, programs);
+    for (let i = 0; i < programs.length; i++) allProgrammeXml.push(programToXmltv(ch.epg_channel_id, programs[i], programs[i + 1]?.start_date));
+  }
+
   // Ordena os programas por horário (mesma ordem que o cliente faria)
   byChannelStruct.forEach((arr) => arr.sort((a, b) => a.start_date.localeCompare(b.start_date)));
 
   // Adiciona metadados dos nossos canais (display-name + icon do nosso logo, se houver)
   // Para canais sem entry no XML original (ex: canal só com logo nosso), cria <channel> mínimo.
   const ourChannelMeta = [];
-  for (const ch of [...channels, ...innovaChannels, ...nxtvChannels]) {
+  for (const ch of [...channels, ...innovaChannels, ...nxtvChannels, ...revistaChannels]) {
     if (allChannelXml.has(ch.epg_channel_id)) continue;
     if (ourChannelMeta.some((x) => x.includes(`id="${escapeXml(ch.epg_channel_id)}"`))) continue;
     const icon = ch.logo_url ? `<icon src="${escapeXml(ch.logo_url)}"/>` : "";

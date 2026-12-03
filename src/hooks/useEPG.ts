@@ -8,6 +8,7 @@ import { epgJsonCache } from "@/lib/diskCache";
 export interface EPGProgram {
   title: string;
   start_date: string;
+  end_date?: string;
   desc: string | null;
   rating: string | null;
 }
@@ -28,7 +29,8 @@ export function getCurrentAndNextPrograms(programs: EPGProgram[]): EPGData {
 
   for (let i = 0; i < programs.length; i++) {
     const start = new Date(programs[i].start_date);
-    const endTime = i + 1 < programs.length ? new Date(programs[i + 1].start_date) : null;
+    const explicitEnd = programs[i].end_date;
+    const endTime = explicitEnd ? new Date(explicitEnd) : i + 1 < programs.length ? new Date(programs[i + 1].start_date) : null;
     if (start <= now && (!endTime || endTime > now)) {
       current = programs[i];
       next = programs[i + 1] || null;
@@ -38,7 +40,7 @@ export function getCurrentAndNextPrograms(programs: EPGProgram[]): EPGData {
 
   if (!current && programs.length > 0) {
     for (let i = programs.length - 1; i >= 0; i--) {
-      if (new Date(programs[i].start_date) <= now) {
+      if (new Date(programs[i].start_date) <= now && (!programs[i].end_date || new Date(programs[i].end_date ?? "") > now)) {
         current = programs[i];
         next = programs[i + 1] || null;
         break;
@@ -101,7 +103,7 @@ export function getEpgSource(channel: {
     return null;
   }
   // InnovaTV/NXTV vêm SEMPRE do consolidado (/epg/lntv.json) — sem fallback de fonte.
-  if (effectiveType === "innovatv" || effectiveType === "nxtv") return null;
+  if (effectiveType === "innovatv" || effectiveType === "nxtv" || effectiveType === "revista_eletronica") return null;
   // Legacy values (iptv_epg_org, open_epg, github_xml, epg_pw) all treated as xmltv now.
   const isEpgPw = effectiveType === "epg_pw";
   return {

@@ -1,3 +1,10 @@
+# Revista Eletrônica EPG
+
+- [x] Add server catalog and BroadcastEvent collector, preserving cached schedules on source failures.
+- [x] Add channel search, selection and schedule testing in the admin panel.
+- [x] Test parsing and local-feed selection; verify source access (451 channels, 32 TVCI programs) and provide deployment commands.
+- [ ] Verify saved-channel consolidation and administration on the self-hosted server (blocked: requires the user's deployment and sync).
+
 # InnovaTV EPG (account login)
 
 - [x] Sync the InnovaTV grade with the operator account on the server and publish the channel list and grade without tokens.

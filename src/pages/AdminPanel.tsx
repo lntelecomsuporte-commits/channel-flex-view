@@ -32,6 +32,8 @@ import { INNOVATV_BASE_URL, fetchInnovaTvPrograms } from "@/lib/innovatv";
 import { NXTV_BASE_URL, fetchNxtvPrograms } from "@/lib/nxtv";
 import NxtvChannelPicker from "@/components/admin/NxtvChannelPicker";
 import InnovaChannelPicker from "@/components/admin/InnovaChannelPicker";
+import RevistaChannelPicker from "@/components/admin/RevistaChannelPicker";
+import { REVISTA_BASE_URL, fetchRevistaPrograms, normalizeRevistaChannelId } from "@/lib/revistaEletronica";
 import ChannelConfigEditor from "@/components/admin/ChannelConfigEditor";
 import ChannelSourceSwitcher from "@/components/admin/ChannelSourceSwitcher";
 import AdminPermissionsManager from "@/components/admin/AdminPermissionsManager";
@@ -66,6 +68,7 @@ const AdminPanel = () => {
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name?: string } | null>(null);
   const [innovaTesting, setInnovaTesting] = useState(false);
   const [nxtvTesting, setNxtvTesting] = useState(false);
+  const [revistaTesting, setRevistaTesting] = useState(false);
   
   const channelFormRef = useRef<HTMLDivElement>(null);
   const categoryFormRef = useRef<HTMLDivElement>(null);
@@ -177,6 +180,21 @@ const AdminPanel = () => {
   };
 
 
+  const handleTestRevista = async () => {
+    const id = channelForm.epg_channel_id.trim();
+    if (!id) return;
+    setRevistaTesting(true);
+    try {
+      const programs = await fetchRevistaPrograms(id);
+      const { current, next } = getCurrentAndNextPrograms(programs);
+      const fmt = (p: { title: string; start_date: string } | null) => p
+        ? `${new Date(p.start_date).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} ${p.title}` : "—";
+      toast.success(`${programs.length} programas encontrados`, { description: `Agora: ${fmt(current)}\nDepois: ${fmt(next)}` });
+    } catch (e) {
+      toast.error("Falha ao consultar a Revista Eletrônica", { description: e instanceof Error ? e.message : "Falha ao consultar a grade" });
+    } finally { setRevistaTesting(false); }
+  };
+
   const handleSaveChannel = async () => {
     if (!channelForm.name || !channelForm.stream_url || !channelForm.channel_number) {
       toast.error("Preencha nome, número e URL do stream");
@@ -211,6 +229,7 @@ const AdminPanel = () => {
     const isXmltv = channelForm.epg_type === "xmltv";
     const isInnova = channelForm.epg_type === "innovatv";
     const isNxtv = channelForm.epg_type === "nxtv";
+    const isRevista = channelForm.epg_type === "revista_eletronica";
     
     const backupList = (channelForm.backup_stream_urls || "")
       .split(/\r?\n/)
@@ -234,9 +253,10 @@ const AdminPanel = () => {
           ? INNOVATV_BASE_URL
           : isNxtv
             ? (channelForm.epg_url?.trim() || NXTV_BASE_URL)
-            : null,
+            : isRevista ? REVISTA_BASE_URL : null,
       epg_alt_text: channelForm.epg_type === "alt_text" ? (channelForm.epg_alt_text || null) : null,
-      epg_channel_id: (isXmltv || isInnova || isNxtv) ? (channelForm.epg_channel_id?.trim() || null) : null,
+      epg_channel_id: isRevista ? (normalizeRevistaChannelId(channelForm.epg_channel_id) || null)
+        : (isXmltv || isInnova || isNxtv) ? (channelForm.epg_channel_id?.trim() || null) : null,
       epg_grab_logo: isXmltv ? channelForm.epg_grab_logo : false,
       epg_show_synopsis: channelForm.epg_show_synopsis,
       use_proxy_token: channelForm.use_proxy_token,
@@ -578,6 +598,7 @@ const AdminPanel = () => {
                           <SelectItem value="xmltv">XMLTV</SelectItem>
                           <SelectItem value="innovatv">InnovaTV (API)</SelectItem>
                           <SelectItem value="nxtv">NXTV (API)</SelectItem>
+                          <SelectItem value="revista_eletronica">Revista Eletrônica</SelectItem>
                           
                           
                         </SelectContent>
@@ -666,6 +687,22 @@ const AdminPanel = () => {
                       <div className="flex items-center gap-2">
                         <Checkbox checked={channelForm.epg_show_synopsis} onCheckedChange={(v) => setChannelForm((f) => ({ ...f, epg_show_synopsis: !!v }))} />
                         <Label>Exibir sinopse (permite clicar em um programa para ver a descrição)</Label>
+                      </div>
+                    </div>
+                  )}
+
+                  {channelForm.epg_type === "revista_eletronica" && (
+                    <div className="space-y-4">
+                      <div className="space-y-2">
+                        <Label>Canal na Revista Eletrônica</Label>
+                        <RevistaChannelPicker value={channelForm.epg_channel_id} onChange={(v) => setChannelForm((f) => ({ ...f, epg_channel_id: v }))} />
+                        <Button type="button" variant="outline" size="sm" disabled={revistaTesting || !channelForm.epg_channel_id.trim()} onClick={handleTestRevista}>
+                          {revistaTesting ? "Testando…" : "Testar"}
+                        </Button>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Checkbox checked={channelForm.epg_show_synopsis} onCheckedChange={(v) => setChannelForm((f) => ({ ...f, epg_show_synopsis: !!v }))} />
+                        <Label>Exibir sinopse</Label>
                       </div>
                     </div>
                   )}
