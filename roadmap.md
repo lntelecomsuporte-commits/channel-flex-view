@@ -1,5 +1,7 @@
 # Revista Eletrônica EPG
 
+- [x] Limit schedule collection to registered active channels, retaining the full search catalog and stopping on source refusal.
+- [x] Run regression tests for registered-only collection, cache preservation and rate-limit interruption (16 tests passed including InnovaTV regressions).
 - [x] Add server catalog and BroadcastEvent collector, preserving cached schedules on source failures.
 - [x] Add channel search, selection and schedule testing in the admin panel.
 - [x] Test parsing and local-feed selection; verify source access (451 channels, 32 TVCI programs) and provide deployment commands.

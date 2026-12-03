@@ -64,20 +64,24 @@ export async function fetchRevistaPage(path, fetcher = fetch) {
   } finally { clearTimeout(timer); }
 }
 
-/** Cache is kept per channel; a failure never erases another channel's grade. */
+/** Only registered IDs are collected; the full catalog remains available for search. */
 export async function collectRevistaFeed({ cached = {}, selectedIds = [], force = false, fetchPage = fetchRevistaPage, log = console.log, now = Date.now() }) {
   let channels = Array.isArray(cached.channels) ? cached.channels : [];
+  let blocked = false;
   try {
     const list = parseRevistaChannels(await fetchPage("/canais"));
     if (!list.length) throw new Error("Catálogo da Revista Eletrônica sem canais reconhecidos");
     channels = list;
-  } catch (error) { log(error.message); }
+  } catch (error) {
+    log(error.message);
+    if (/HTTP (403|429)\b/.test(error.message)) blocked = true;
+  }
   const byChannel = { ...cached.byChannel };
   const updated = { ...cached.updated };
-  const ids = [...new Set([...selectedIds.map(revistaCode), ...channels.map((c) => revistaCode(c.id))])].filter((id) => /^[A-Z0-9_-]+$/.test(id));
+  const ids = [...new Set(selectedIds.map(revistaCode))].filter((id) => /^[A-Z0-9_-]+$/.test(id));
+  log(`Revista: ${ids.length} canais cadastrados para sincronizar`);
   const deadline = Date.now() + 180_000;
   let cursor = 0;
-  let blocked = false;
   async function worker() {
     while (!blocked && cursor < ids.length && Date.now() < deadline) {
       const id = ids[cursor++];
@@ -89,11 +93,12 @@ export async function collectRevistaFeed({ cached = {}, selectedIds = [], force 
         byChannel[id] = programs;
         updated[id] = new Date(now).toISOString();
         log(`✓ revista ${id}: ${programs.length} programas`);
-      } catch (error) { log(error.message); if (error.message.includes("HTTP 403")) blocked = true; }
+      } catch (error) { log(error.message); if (/HTTP (403|429)\b/.test(error.message)) blocked = true; }
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
   }
-  await Promise.all([worker(), worker()]);
-  if (cursor < ids.length) log(`Revista: limite de tempo atingido; ${ids.length - cursor} canais pendentes para o próximo sincronismo`);
+  // Serial requests ensure a refusal stops the collection before another channel is requested.
+  await worker();
+  if (cursor < ids.length) log(`Revista: ${blocked ? "consulta interrompida pela fonte" : "limite de tempo atingido"}; ${ids.length - cursor} canais pendentes para o próximo sincronismo`);
   return { generated: new Date(now).toISOString(), channels, byChannel, updated };
 }

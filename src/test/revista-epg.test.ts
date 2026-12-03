@@ -18,14 +18,49 @@ describe("Revista Eletrônica EPG", () => {
   });
   it("keeps a channel's cached grade when source access fails", async () => {
     const cached = { channels: [{ id: "TCB", name: "TVCI" }], byChannel: { TCB: parseRevistaPrograms(html) } };
-    const feed = await collectRevistaFeed({ cached, force: true, fetchPage: async () => { throw new Error("HTTP 403"); }, log: () => {} });
+    const feed = await collectRevistaFeed({ cached, selectedIds: ["TCB"], force: true, fetchPage: async (path: string) => {
+      if (path === "/canais") return '<a href="/canal/TCB">TVCI</a>';
+      throw new Error("HTTP 403");
+    }, log: () => {} });
     expect(feed.byChannel.TCB).toEqual(cached.byChannel.TCB);
     expect(feed.channels).toEqual(cached.channels);
   });
-  it("collects an unsaved catalog channel so it can be tested before saving", async () => {
-    const feed = await collectRevistaFeed({ fetchPage: async (path: string) => path === "/canais" ? '<a href="/canal/TCB">TVCI</a>' : html, log: () => {} });
-    expect(feed.channels).toEqual([{ id: "TCB", name: "TVCI" }]);
+  it("fetches only registered channels even with force, keeping the full search catalog", async () => {
+    const fetchPage = vi.fn(async (path: string) => path === "/canais" ? '<a href="/canal/TCB">TVCI</a><a href="/canal/GLO">Globo</a>' : html);
+    const feed = await collectRevistaFeed({ selectedIds: [" tcb ", "TCB", "", "../GLO"], force: true, fetchPage, log: () => {} });
+    expect(fetchPage.mock.calls.map(([path]) => path)).toEqual(["/canais", "/canal/TCB"]);
+    expect(feed.channels).toHaveLength(2);
     expect(feed.byChannel.TCB).toHaveLength(2);
+    expect(feed.byChannel.GLO).toBeUndefined();
+  });
+  it("fetches no schedules when there are no registered channels", async () => {
+    const fetchPage = vi.fn(async () => '<a href="/canal/TCB">TVCI</a>');
+    const feed = await collectRevistaFeed({ force: true, fetchPage, log: () => {} });
+    expect(fetchPage.mock.calls).toEqual([["/canais"]]);
+    expect(feed.byChannel).toEqual({});
+  });
+  it("reuses fresh registered schedules without fetching other catalog channels", async () => {
+    const now = Date.parse("2026-12-03T10:00:00Z");
+    const fetchPage = vi.fn(async () => '<a href="/canal/TCB">TVCI</a><a href="/canal/GLO">Globo</a>');
+    const cached = { byChannel: { TCB: parseRevistaPrograms(html) }, updated: { TCB: new Date(now).toISOString() } };
+    const feed = await collectRevistaFeed({ selectedIds: ["TCB"], cached, now, fetchPage, log: () => {} });
+    expect(fetchPage.mock.calls).toEqual([["/canais"]]);
+    expect(feed.byChannel.TCB).toEqual(cached.byChannel.TCB);
+  });
+  it("stops on HTTP 429 before requesting the next registered channel", async () => {
+    const fetchPage = vi.fn(async (path: string) => {
+      if (path === "/canais") return '<a href="/canal/TCB">TVCI</a><a href="/canal/GLO">Globo</a>';
+      throw new Error("Revista Eletrônica HTTP 429");
+    });
+    const cached = { byChannel: { TCB: parseRevistaPrograms(html) } };
+    const feed = await collectRevistaFeed({ selectedIds: ["TCB", "GLO"], cached, force: true, fetchPage, log: () => {} });
+    expect(fetchPage.mock.calls.map(([path]) => path)).toEqual(["/canais", "/canal/TCB"]);
+    expect(feed.byChannel.TCB).toEqual(cached.byChannel.TCB);
+  });
+  it("stops schedule collection when the catalog itself refuses access", async () => {
+    const fetchPage = vi.fn(async () => { throw new Error("HTTP 403"); });
+    await collectRevistaFeed({ selectedIds: ["TCB"], force: true, fetchPage, log: () => {} });
+    expect(fetchPage.mock.calls).toEqual([["/canais"]]);
   });
   it("reports blocked access rather than returning an empty successful response", async () => {
     await expect(fetchRevistaPage("/canais", async () => new Response("Blocked", { status: 403 }))).rejects.toThrow("HTTP 403");
