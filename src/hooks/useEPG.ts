@@ -103,7 +103,7 @@ export function getEpgSource(channel: {
     return null;
   }
   // InnovaTV/NXTV vêm SEMPRE do consolidado (/epg/lntv.json) — sem fallback de fonte.
-  if (effectiveType === "innovatv" || effectiveType === "nxtv" || effectiveType === "revista_eletronica") return null;
+  if (effectiveType === "innovatv" || effectiveType === "nxtv" || effectiveType === "revista_eletronica" || effectiveType === "runtime_tv") return null;
   // Legacy values (iptv_epg_org, open_epg, github_xml, epg_pw) all treated as xmltv now.
   const isEpgPw = effectiveType === "epg_pw";
   return {

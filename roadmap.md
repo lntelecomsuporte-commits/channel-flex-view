@@ -1,3 +1,10 @@
+# Runtime TV EPG
+
+- [x] Add the server collector (public catalog + schedules for registered channels only, stopping on source refusal).
+- [x] Add Runtime TV (API) to the admin EPG types with channel search and schedule test.
+- [x] Test parsing, registered-only collection, cache and refusal handling (10 tests); live source check returned real schedules.
+- [ ] Verify the Brazilian channel list and saved-channel sync on the self-hosted server (blocked: requires the user's deployment and sync).
+
 # Revista Eletrônica EPG
 
 - [x] Limit schedule collection to registered active channels, retaining the full search catalog and stopping on source refusal.

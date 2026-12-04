@@ -23,6 +23,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { loadInnovaCreds, fetchMotvFeed, findInnovaPrograms } from "./innovatv-motv.mjs";
 import { collectRevistaFeed, revistaCode } from "./revista-eletronica.mjs";
+import { collectRuntimeFeed, runtimeNumericId } from "./runtime-tv.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -785,13 +786,36 @@ async function consolidate(slugByUrl) {
     for (let i = 0; i < programs.length; i++) allProgrammeXml.push(programToXmltv(ch.epg_channel_id, programs[i], programs[i + 1]?.start_date));
   }
 
+  // Runtime TV: catálogo e grade pública coletados somente no servidor, só para canais cadastrados.
+  const runtimeRaw = psql(`SELECT id, name, channel_number, COALESCE(logo_url,''), epg_channel_id
+    FROM public.channels WHERE is_active = true AND epg_type = 'runtime_tv'
+    AND epg_channel_id IS NOT NULL AND epg_channel_id <> '' ORDER BY channel_number`).trim();
+  const runtimeChannels = runtimeRaw ? runtimeRaw.split("\n").map((line) => {
+    const [id, name, number, logo_url, code] = line.split("\t");
+    return { id, name, channel_number: Number(number), logo_url, epg_channel_id: code.trim() };
+  }) : [];
+  const runtimePath = join(SOURCES_DIR, "runtime-feed.json");
+  let runtimeFeed;
+  try { runtimeFeed = JSON.parse(await readFile(runtimePath, "utf8")); } catch { runtimeFeed = {}; }
+  if (!CONSOLIDATE_ONLY) {
+    runtimeFeed = await collectRuntimeFeed({ cached: runtimeFeed, selectedIds: runtimeChannels.map((c) => c.epg_channel_id), force: FORCE, log });
+    await writeFile(runtimePath, JSON.stringify(runtimeFeed), "utf8");
+    await writeFile(join(SOURCES_DIR, "runtime-channels.json"), JSON.stringify({ generated: runtimeFeed.generated, channels: runtimeFeed.channels }), "utf8");
+  }
+  for (const ch of runtimeChannels) {
+    const programs = (runtimeFeed.byChannel?.[runtimeNumericId(ch.epg_channel_id)] || []).filter((p) => Date.parse(p.end_date) > Date.now());
+    if (!programs.length) { log(`⚠ runtime ${ch.epg_channel_id}: sem grade atual`); continue; }
+    byChannelStruct.set(ch.epg_channel_id, programs);
+    for (let i = 0; i < programs.length; i++) allProgrammeXml.push(programToXmltv(ch.epg_channel_id, programs[i], programs[i + 1]?.start_date));
+  }
+
   // Ordena os programas por horário (mesma ordem que o cliente faria)
   byChannelStruct.forEach((arr) => arr.sort((a, b) => a.start_date.localeCompare(b.start_date)));
 
   // Adiciona metadados dos nossos canais (display-name + icon do nosso logo, se houver)
   // Para canais sem entry no XML original (ex: canal só com logo nosso), cria <channel> mínimo.
   const ourChannelMeta = [];
-  for (const ch of [...channels, ...innovaChannels, ...nxtvChannels, ...revistaChannels]) {
+  for (const ch of [...channels, ...innovaChannels, ...nxtvChannels, ...revistaChannels, ...runtimeChannels]) {
     if (allChannelXml.has(ch.epg_channel_id)) continue;
     if (ourChannelMeta.some((x) => x.includes(`id="${escapeXml(ch.epg_channel_id)}"`))) continue;
     const icon = ch.logo_url ? `<icon src="${escapeXml(ch.logo_url)}"/>` : "";
