@@ -1,3 +1,9 @@
+# Presence recovery after closing the app
+
+- [x] Recover ended Web/remote-shell sessions on HTTP 404 and refresh on app/page resume without changing installed packages or monitoring refresh rules.
+- [x] Run client recovery and server presence regression tests (26 passed; preview build OK).
+- [ ] Verify presence after remote close/reopen on the user's installed app (blocked: requires self-hosted deployment and the user's device).
+
 # Runtime TV EPG
 
 - [x] Add the server collector (public catalog + schedules for registered channels only, stopping on source refusal).

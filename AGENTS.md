@@ -11,6 +11,7 @@
 - Roku heartbeats reuse login device identity and retain one asynchronous Task at a time; failed starts retry on the timer and queued channel changes flush after success to keep monitoring accurate without overlapping requests.
 - Roku remote signout accepts response keys regardless of case and removes playback immediately before showing the login screen, so revoked sessions cannot keep video running behind a confirmation dialog.
 - Session heartbeats must reject ended sessions with 404 so clients recreate active presence instead of refreshing rows excluded from monitoring.
+- Web/remote-shell presence serializes start/heartbeat requests, recreates its session with a fresh token on HTTP 404, retries failed starts and refreshes on page/app resume; stop recovery on forced signout so revoked access is not restored.
 - Native/Roku/Tizen sessions require an active matching `user_devices` binding; revoked devices receive `forceSignout` plus `force_close` before the server ends the session, and heartbeat never recreates their bindings.
 - session-heartbeat reads body fields ignoring case and underscores because Roku BrightScript lowercases associative-array keys.
 - Remote app commands (reload_channels/force_close) are rows in app_commands delivered once per session via the session-heartbeat response, tracked by user_sessions.last_command_at; insert RLS enforces the per-command admin permission keys.

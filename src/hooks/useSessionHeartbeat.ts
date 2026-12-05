@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Capacitor } from "@capacitor/core";
+import { App } from "@capacitor/app";
 import { supabase } from "@/lib/supabaseLocal";
 import { useAuth } from "./useAuth";
 import { getDeviceId } from "@/plugins/device-info";
@@ -124,6 +125,8 @@ export const useSessionHeartbeat = ({ channelId, channelName, isWatching = false
     if (!user) return;
 
     let cancelled = false;
+    let inFlight = false;
+    let stopped = false;
     const userAgent = navigator.userAgent.slice(0, 500);
     const refreshClientIps = async () => {
       const detected = await detectClientIps();
@@ -132,6 +135,9 @@ export const useSessionHeartbeat = ({ channelId, channelName, isWatching = false
     };
 
     const handleForceSignout = async () => {
+      stopped = true;
+      sessionIdRef.current = null;
+      if (intervalRef.current) clearInterval(intervalRef.current);
       console.warn("[useSessionHeartbeat] Force signout recebido do servidor — deslogando");
       try {
         await supabase.auth.signOut();
@@ -141,7 +147,6 @@ export const useSessionHeartbeat = ({ channelId, channelName, isWatching = false
     };
 
     const startSession = async () => {
-      await refreshClientIps();
       // Coleta deviceId nativo (APK Android) — silencioso em outras plataformas
       try {
         const info = await getDeviceId();
@@ -153,7 +158,8 @@ export const useSessionHeartbeat = ({ channelId, channelName, isWatching = false
           };
         }
       } catch {/* noop */}
-      if (cancelled) return;
+      if (cancelled || stopped) return;
+      tokenRef.current = crypto.randomUUID();
 
       const { data, error } = await supabase.functions.invoke("session-heartbeat", {
         body: {
@@ -172,21 +178,37 @@ export const useSessionHeartbeat = ({ channelId, channelName, isWatching = false
         },
       });
 
-      if (error || cancelled) return;
+      if (cancelled) {
+        if (data?.id) {
+          void supabase.functions.invoke("session-heartbeat", {
+            body: { action: "end", sessionId: data.id },
+          });
+        }
+        return;
+      }
+      if (error) return;
       if (data?.forceSignout) {
         await handleForceSignout();
         return;
       }
-      sessionIdRef.current = data.id;
+      if (typeof data?.id === "string") sessionIdRef.current = data.id;
+    };
 
-      intervalRef.current = setInterval(async () => {
-        if (!sessionIdRef.current) return;
-        // Re-detecta IPs periodicamente (rede pode ter mudado)
+    const refreshSession = async () => {
+      if (cancelled || stopped || inFlight) return;
+      inFlight = true;
+      try {
         await refreshClientIps();
-        const { data: hbData } = await supabase.functions.invoke("session-heartbeat", {
+        if (cancelled || stopped) return;
+        const sessionId = sessionIdRef.current;
+        if (!sessionId) {
+          await startSession();
+          return;
+        }
+        const { data: hbData, error } = await supabase.functions.invoke("session-heartbeat", {
           body: {
             action: "heartbeat",
-            sessionId: sessionIdRef.current,
+            sessionId,
             channelId: channelInfoRef.current.channelId ?? null,
             channelName: channelInfoRef.current.channelName ?? null,
             isWatching: channelInfoRef.current.isWatching,
@@ -196,39 +218,69 @@ export const useSessionHeartbeat = ({ channelId, channelName, isWatching = false
             platform: deviceRef.current.platform,
           },
         });
+        if (cancelled || sessionIdRef.current !== sessionId) return;
         if (hbData?.forceSignout) {
-          if (intervalRef.current) clearInterval(intervalRef.current);
           await handleForceSignout();
+        } else if (error) {
+          // O SDK expõe o status HTTP na Response do FunctionsHttpError.
+          const status = "context" in error ? error.context?.status : undefined;
+          if (status === 404) {
+            sessionIdRef.current = null;
+            await startSession();
+          }
         } else if (hbData?.command === "reload_channels" || hbData?.command === "force_close") {
           // Web/PWA: recarregar a página busca canais e planos novamente.
           window.location.reload();
         }
-      }, HEARTBEAT_INTERVAL_MS);
+      } catch (error) {
+        console.warn("[useSessionHeartbeat] Falha temporária de presença", error);
+      } finally {
+        inFlight = false;
+      }
     };
 
-    startSession();
+    // O timer existe mesmo quando o primeiro start falha; não sobrepõe pedidos.
+    intervalRef.current = setInterval(() => void refreshSession(), HEARTBEAT_INTERVAL_MS);
+    void refreshSession();
 
     const endSession = () => {
       if (sessionIdRef.current) {
+        const sessionId = sessionIdRef.current;
+        sessionIdRef.current = null;
         supabase.functions
           .invoke("session-heartbeat", {
             body: {
               action: "end",
-              sessionId: sessionIdRef.current,
+              sessionId,
             },
           })
           .then(() => {});
       }
     };
 
+    const resumeSession = () => { void refreshSession(); };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") resumeSession();
+    };
+    const appListener = isNativeApp
+      ? App.addListener("appStateChange", ({ isActive }) => {
+          if (isActive) resumeSession();
+        })
+      : null;
+
     window.addEventListener("beforeunload", endSession);
     window.addEventListener("pagehide", endSession);
+    window.addEventListener("pageshow", resumeSession);
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       cancelled = true;
       if (intervalRef.current) clearInterval(intervalRef.current);
       window.removeEventListener("beforeunload", endSession);
       window.removeEventListener("pagehide", endSession);
+      window.removeEventListener("pageshow", resumeSession);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (appListener) void appListener.then((listener) => listener.remove());
       endSession();
     };
   }, [user]);
