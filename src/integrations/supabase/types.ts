@@ -21,6 +21,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           permissions?: string[]
           preset_id?: string | null
@@ -43,6 +44,7 @@ export type Database = {
           id: string
           target_user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           command: string
           created_at?: string
@@ -68,6 +70,7 @@ export type Database = {
           requires_pin: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -93,6 +96,7 @@ export type Database = {
           id: string
           included_category_id: string
         }
+        ComputedFields: never
         Insert: {
           category_id: string
           created_at?: string
@@ -147,6 +151,7 @@ export type Database = {
           updated_at: string
           use_proxy_token: boolean
         }
+        ComputedFields: never
         Insert: {
           backup_stream_urls?: string[]
           category_id?: string | null
@@ -214,6 +219,7 @@ export type Database = {
           updated_at: string
           url: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           epg_type: string
@@ -248,6 +254,7 @@ export type Database = {
           updated_at: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           api_key?: string
           api_url?: string
@@ -287,6 +294,7 @@ export type Database = {
           hubsoft_config_id: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           category_id: string
           created_at?: string
@@ -323,6 +331,7 @@ export type Database = {
           hubsoft_config_id: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           category_id: string
           created_at?: string
@@ -348,6 +357,7 @@ export type Database = {
           last_seen_at: string
           platform: string
         }
+        ComputedFields: never
         Insert: {
           app_version?: string | null
           device_id: string
@@ -378,6 +388,7 @@ export type Database = {
           permissions: string[]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -411,6 +422,7 @@ export type Database = {
           user_id: string
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           adult_pin?: string
           created_at?: string
@@ -460,6 +472,7 @@ export type Database = {
           stream_host: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           bucket_minute: string
           bytes_transferred?: number
@@ -500,6 +513,7 @@ export type Database = {
           target_url: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -531,6 +545,7 @@ export type Database = {
           trial_expires_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           category_id: string
           created_at?: string
@@ -585,6 +600,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           app_version?: string | null
           created_at?: string
@@ -627,6 +643,7 @@ export type Database = {
           position: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           channel_id: string
           created_at?: string
@@ -657,6 +674,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -689,6 +707,7 @@ export type Database = {
           user_agent: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           client_ipv4?: string | null
           client_ipv6?: string | null
@@ -743,6 +762,7 @@ export type Database = {
           user_id: string | null
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           display_name?: string | null
@@ -769,10 +789,13 @@ export type Database = {
       }
     }
     Functions: {
-      cleanup_old_monitoring_data: { Args: never; Returns: undefined }
-      expire_trial_access: { Args: never; Returns: number }
+      cleanup_old_monitoring_data: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      expire_trial_access: { Args: Record<PropertyKey, never>; Returns: number }
       export_auth_identities: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: unknown[]
         SetofOptions: {
           from: "*"
@@ -782,7 +805,7 @@ export type Database = {
         }
       }
       export_auth_users: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: unknown[]
         SetofOptions: {
           from: "*"
@@ -792,7 +815,7 @@ export type Database = {
         }
       }
       get_monitoring_stats_30d: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           total_sessions: number
           unique_ips: number
@@ -822,7 +845,7 @@ export type Database = {
       }
       is_master_admin: { Args: { _user_id: string }; Returns: boolean }
       list_admin_users: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           display_name: string
           email: string
