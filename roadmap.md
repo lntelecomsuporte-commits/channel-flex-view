@@ -1,3 +1,10 @@
+# Playback search by tune time
+
+- [x] Accept day-only searches and optional time/tolerance, with editable history shortcuts.
+- [x] Prepare the self-hosted session trigger to record each new channel tune without package updates; label legacy session data honestly.
+- [x] Test search boundaries, pagination, history editing and isolated PostgreSQL recording (63 focused regression tests); verify the running interface with simulated data at desktop and phone widths.
+- [ ] Verify real history on the user's server (blocked: requires SQL installation and frontend deployment).
+
 # Presence recovery after closing the app
 
 - [x] Recover ended Web/remote-shell sessions on HTTP 404 and refresh on app/page resume without changing installed packages or monitoring refresh rules.

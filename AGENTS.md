@@ -1,5 +1,7 @@
 # Architecture rules
 
+- Record channel tunes with the self-hosted user_sessions trigger installed by scripts/playback-history.sql, not client writes; query immutable tune timestamps for playback search and label legacy session starts separately because old channel changes cannot be reconstructed.
+
 - Serve /admin and /admin/login from the dedicated Vite admin/index.html entry with static home-screen metadata and a distinct manifest ID; reload when crossing TV/admin entry boundaries and mirror this routing in nginx and Vite dev so iOS installation does not depend on dynamic manifest changes. Keep mobile CSS scoped to admin-mode to preserve the TV app.
 
 - Keep manual-only monitoring query options scoped to the admin Monitoramento view; explicitly refetch all four queries together so player heartbeats and other admin screens retain their own update behavior.
